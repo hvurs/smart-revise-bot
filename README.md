@@ -2,9 +2,6 @@
 
 This is a simple script that you enter into your browser console. It automatically answers your Smart Revise questions for you, for the Computer Science GCSE OCR J277 course. Requires minimal setup (literally nothing) as well.
 
-## Setup 
-Visit https://smartrevise.hvurs.cc full setup guide is there & it is easier to understand
-
 ## Answers
 Contains pretty much all answers from Component 1 and Component 2, however smart revise tends to lie to me so there may be a few missing. Luckily, the bot quickly learns answers it doesn't know + allows you to report it in 2 clicks as a github issue - that way, you always get the most recently updated answers & can contribute to other peoples experience!
 
