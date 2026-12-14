@@ -199,7 +199,7 @@
   const nextBtn = () => document.querySelector('#lnkNext');
   const nextReady = () => { const n = nextBtn(); return n && !n.classList.contains('disabled'); };
 
-  let seenQ = null, seenAt = 0, auto = false, handled = false, handledAt = 0;
+  let seenQ = null, seenAt = 0, auto = false, autoAt = 0, forceGuess = false, handled = false, handledAt = 0;
   let result = null; // 'known' | 'guess' | 'learned' | 'manual'
 
   window.srTimer = setInterval(() => {
@@ -209,41 +209,50 @@
 
     if (!nextReady()) {
       if (handled) { handled = false; seenQ = null; }
-      if (q !== seenQ) { seenQ = q; seenAt = Date.now(); auto = false; result = null; }
+      if (q !== seenQ) { seenQ = q; seenAt = Date.now(); auto = false; autoAt = 0; forceGuess = false; result = null; }
 
       const known = db[norm(q)];
-      const matches = known ? opts().filter(o => known.some(a => norm(a) === norm(txt(o)))) : [];
+      const choices = opts();
+      const matches = known ? choices.filter(o => known.some(a => norm(a) === norm(txt(o)))) : [];
+      const idk = idkBtn();
       const state = !known ? 'unknown' : matches.length === 1 ? 'known' : matches.length > 1 ? 'ambiguous' : 'nomatch';
 
       if (!running) setBadge('Bot: Paused', 'gray');
-      else if (state === 'known') setBadge('Bot: Known', 'green');
-      else if (state === 'ambiguous') setBadge('Bot: Ambiguous', 'yellow');
-      else if (state === 'unknown') setBadge(idkBtn() ? 'Bot: Learning' : 'Bot: Stuck', idkBtn() ? 'orange' : 'red');
-      else setBadge('Bot: Stuck', 'red');
+      else if (!forceGuess && state === 'known') setBadge('Bot: Known', 'green');
+      else if (!forceGuess && state === 'ambiguous') setBadge('Bot: Ambiguous', 'yellow');
+      else if (!forceGuess && state === 'unknown' && idk) setBadge('Bot: Learning', 'orange');
+      else if (choices.length) setBadge('Bot: Guessing', 'yellow');
+      else setBadge('Bot: Waiting', 'red');
+
+      if (running && auto && Date.now() - autoAt > DELAY * 2) {
+        console.warn('No response to answer click; retrying:', q);
+        auto = false; seenAt = Date.now(); forceGuess = true; result = null;
+      }
 
       if (running && !auto && Date.now() - seenAt > DELAY) {
-        if (state === 'known') {
+        if (!forceGuess && state === 'known') {
           console.log('Known:', q, '->', txt(matches[0]));
-          auto = true; result = 'known';
+          auto = true; autoAt = Date.now(); result = 'known';
           matches[0].click();
-        } else if (state === 'ambiguous') {
+        } else if (!forceGuess && state === 'ambiguous') {
           const pick = matches[Math.floor(Math.random() * matches.length)];
           console.log('Ambiguous, guessing:', q, '->', txt(pick));
-          auto = true; result = 'guess';
+          auto = true; autoAt = Date.now(); result = 'guess';
           pick.click();
-        } else if (state === 'unknown') {
-          const idk = idkBtn();
-          if (idk) {
-            console.log("Unknown, clicking \"I don't know\":", q);
-            auto = true; result = 'learned';
-            idk.click();
-          } else if (q !== window._srWarned) {
-            window._srWarned = q;
-            console.warn('No "I don\'t know" button found, leaving it to you:', q);
-          }
-        } else if (q !== window._srWarned) {
+        } else if (!forceGuess && state === 'unknown' && idk) {
+          console.log("Unknown, clicking \"I don't know\":", q);
+          auto = true; autoAt = Date.now(); result = 'learned';
+          idk.click();
+        } else if (choices.length) {
+          const pick = choices[Math.floor(Math.random() * choices.length)];
+          console.log(forceGuess ? 'Answer click stalled; guessing:' : 'No saved answer matches; guessing:', q, '->', txt(pick));
+          auto = true; autoAt = Date.now(); result = 'guess';
+          pick.click();
+        }
+
+        if (!auto && q !== window._srWarned) {
           window._srWarned = q;
-          console.warn('Saved answer matches no option, leaving it to you:', q);
+          console.warn('No answer options found; waiting for the question to load:', q);
         }
       }
     } else {
@@ -267,7 +276,13 @@
       else if (result === 'known') setBadge('Bot: Answered', 'green');
       else setBadge('Bot: Manual', 'gray');
 
-      if (running && auto && Date.now() - handledAt > 1500) nextBtn().click();
+      if (running && auto && Date.now() - handledAt > 1500) {
+        const next = nextBtn();
+        if (next) {
+          next.click();
+          handledAt = Date.now();
+        }
+      }
     }
   }, 250);
 
